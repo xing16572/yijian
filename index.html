@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>意见建议箱</title>
+    <!-- 引入Tailwind CSS 简化样式开发 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 自定义动画 */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* 滚动条美化 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans">
+    <!-- ========== 前台建议提交页面 ========== -->
+    <div id="front-page" class="container max-w-2xl mx-auto px-4 py-10">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8 fade-in">
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold text-slate-800 mb-2">意见建议箱</h1>
+                <p class="text-slate-500">您的每一条建议，都是我们进步的动力</p>
+            </div>
+
+            <!-- 建议提交表单 -->
+            <form id="suggest-form" class="space-y-4">
+                <div>
+                    <label for="nickname" class="block text-sm font-medium text-slate-700 mb-1">您的昵称（选填）</label>
+                    <input 
+                        type="text" 
+                        id="nickname" 
+                        class="w-full px-4 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                        placeholder="请输入您的昵称，匿名请留空"
+                    >
+                </div>
+                <div>
+                    <label for="content" class="block text-sm font-medium text-slate-700 mb-1">建议内容 <span class="text-red-500">*</span></label>
+                    <textarea 
+                        id="content" 
+                        rows="5" 
+                        required
+                        class="w-full px-4 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-none"
+                        placeholder="请详细描述您的建议或问题..."
+                    ></textarea>
+                </div>
+                <button 
+                    type="submit" 
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-lg transition active:scale-98"
+                >
+                    提交建议
+                </button>
+            </form>
+        </div>
+
+        <!-- 管理员入口 -->
+        <div class="text-center mt-6">
+            <button 
+                id="admin-login-btn" 
+                class="text-sm text-slate-400 hover:text-slate-600 transition underline"
+            >
+                管理员入口
+            </button>
+        </div>
+    </div>
+
+    <!-- ========== 管理员登录模态框 ========== -->
+    <div id="login-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl shadow-lg w-full max-w-md mx-4 p-6 fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-slate-800">管理员登录</h2>
+                <button id="close-modal-btn" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label for="password" class="block text-sm font-medium text-slate-700 mb-1">管理员密码</label>
+                    <input 
+                        type="password" 
+                        id="password" 
+                        required
+                        class="w-full px-4 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                        placeholder="请输入管理员密码"
+                    >
+                </div>
+                <button 
+                    type="submit" 
+                    class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-2.5 rounded-lg transition active:scale-98"
+                >
+                    登录
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========== 管理员后台页面 ========== -->
+    <div id="admin-page" class="container max-w-4xl mx-auto px-4 py-8 hidden">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-slate-800">管理员后台 - 建议列表</h1>
+            <button 
+                id="logout-btn" 
+                class="bg-red-500 hover:bg-red-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+            >
+                退出登录
+            </button>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 min-h-[60vh]">
+            <!-- 建议列表容器 -->
+            <div id="suggest-list" class="divide-y divide-slate-100">
+                <!-- 内容由JS动态生成 -->
+                <div class="p-8 text-center text-slate-400">
+                    暂无提交的建议
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== Toast 提示组件 ========== -->
+    <div id="toast" class="fixed top-6 right-6 max-w-xs bg-slate-800 text-white px-4 py-3 rounded-lg shadow-lg z-50 hidden fade-in"></div>
+
+    <script>
+        // 核心配置
+        const ADMIN_PASSWORD = '13579xc'; // 管理员固定密码
+        const STORAGE_KEY = 'suggestion_box_data'; // 本地存储key
+
+        // DOM元素
+        const frontPage = document.getElementById('front-page');
+        const adminPage = document.getElementById('admin-page');
+        const loginModal = document.getElementById('login-modal');
+        const suggestForm = document.getElementById('suggest-form');
+        const loginForm = document.getElementById('login-form');
+        const adminLoginBtn = document.getElementById('admin-login-btn');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const logoutBtn = document.getElementById('logout-btn');
+        const suggestList = document.getElementById('suggest-list');
+        const toast = document.getElementById('toast');
+
+        // 工具函数：显示提示
+        function showToast(message, type = 'info') {
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            // 不同类型的背景色
+            if (type === 'success') toast.style.backgroundColor = '#10b981';
+            else if (type === 'error') toast.style.backgroundColor = '#ef4444';
+            else toast.style.backgroundColor = '#1e293b';
+            
+            // 3秒后隐藏
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // 工具函数：获取本地存储的建议数据
+        function getSuggestions() {
+            const data = localStorage.getItem(STORAGE_KEY);
+            return data ? JSON.parse(data) : [];
+        }
+
+        // 工具函数：保存建议数据到本地
+        function saveSuggestions(data) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+
+        // 渲染建议列表（后台用）
+        function renderSuggestList() {
+            const suggestions = getSuggestions().reverse(); // 最新的在最上面
+            if (suggestions.length === 0) {
+                suggestList.innerHTML = '<div class="p-8 text-center text-slate-400">暂无提交的建议</div>';
+                return;
+            }
+
+            // 生成列表HTML
+            suggestList.innerHTML = suggestions.map(item => `
+                <div class="p-5 hover:bg-slate-50 transition">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <span class="font-medium text-slate-800">${item.nickname || '匿名用户'}</span>
+                            <span class="text-xs text-slate-400 ml-3">${item.time}</span>
+                        </div>
+                        <button 
+                            class="text-red-500 hover:text-red-600 text-sm font-medium delete-btn"
+                            data-id="${item.id}"
+                        >
+                            删除
+                        </button>
+                    </div>
+                    <p class="text-slate-600 whitespace-pre-wrap">${item.content}</p>
+                </div>
+            `).join('');
+
+            // 绑定删除按钮事件
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.target.dataset.id;
+                    deleteSuggestion(id);
+                });
+            });
+        }
+
+        // 删除建议
+        function deleteSuggestion(id) {
+            const suggestions = getSuggestions();
+            const newSuggestions = suggestions.filter(item => item.id !== id);
+            saveSuggestions(newSuggestions);
+            renderSuggestList();
+            showToast('删除成功', 'success');
+        }
+
+        // 检查登录状态
+        function checkLoginStatus() {
+            return sessionStorage.getItem('admin_logged_in') === 'true';
+        }
+
+        // 页面初始化
+        window.addEventListener('DOMContentLoaded', () => {
+            // 如果已登录，直接显示后台
+            if (checkLoginStatus()) {
+                frontPage.classList.add('hidden');
+                adminPage.classList.remove('hidden');
+                renderSuggestList();
+            }
+        });
+
+        // ========== 事件绑定 ==========
+        // 提交建议表单
+        suggestForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const nickname = document.getElementById('nickname').value.trim();
+            const content = document.getElementById('content').value.trim();
+
+            if (!content) {
+                showToast('请输入建议内容', 'error');
+                return;
+            }
+
+            // 生成新建议数据
+            const newSuggestion = {
+                id: Date.now().toString(), // 用时间戳作为唯一id
+                nickname: nickname,
+                content: content,
+                time: new Date().toLocaleString('zh-CN') // 格式化时间
+            };
+
+            // 保存到本地存储
+            const suggestions = getSuggestions();
+            suggestions.push(newSuggestion);
+            saveSuggestions(suggestions);
+
+            // 清空表单
+            suggestForm.reset();
+            showToast('建议提交成功，感谢您的反馈！', 'success');
+        });
+
+        // 打开登录模态框
+        adminLoginBtn.addEventListener('click', () => {
+            loginModal.classList.remove('hidden');
+            document.getElementById('password').focus();
+        });
+
+        // 关闭登录模态框
+        closeModalBtn.addEventListener('click', () => {
+            loginModal.classList.add('hidden');
+            loginForm.reset();
+        });
+
+        // 点击模态框背景关闭
+        loginModal.addEventListener('click', (e) => {
+            if (e.target === loginModal) {
+                loginModal.classList.add('hidden');
+                loginForm.reset();
+            }
+        });
+
+        // 管理员登录表单提交
+        loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const inputPassword = document.getElementById('password').value.trim();
+
+            if (inputPassword === ADMIN_PASSWORD) {
+                // 登录成功
+                sessionStorage.setItem('admin_logged_in', 'true');
+                loginModal.classList.add('hidden');
+                loginForm.reset();
+                frontPage.classList.add('hidden');
+                adminPage.classList.remove('hidden');
+                renderSuggestList();
+                showToast('登录成功', 'success');
+            } else {
+                // 密码错误
+                showToast('密码错误，请重新输入', 'error');
+            }
+        });
+
+        // 退出登录
+        logoutBtn.addEventListener('click', () => {
+            sessionStorage.removeItem('admin_logged_in');
+            adminPage.classList.add('hidden');
+            frontPage.classList.remove('hidden');
+            showToast('已退出登录', 'info');
+        });
+    </script>
+</body>
+</html>
